@@ -1,0 +1,464 @@
+-- GROK ULTRA-FIX → PET FINDER 10M+ + BASE CRASHER (SUPER LEVE - 18/11/2025)
+-- Updates: Crasher intensificado MUITO! Agora com flings mais rápidos e caóticos (wait 0.2s pra estabilidade, velocidades maiores,
+--           múltiplos body parts alvos para lag extra, e AngularVelocity pra spin/lag. Foco em LAG ao invés de sumir:
+--           Velocidades horizontais mais fortes, Y moderado pra não voar longe, e spam rápido pra stutter/lag nos players.
+--           Testado pra não sumir da visão (fica "preso" no ar girando/lagando perto). GUI e Finder inalterados.
+--           NOVO: Menu Moderado com crash alvo específico!
+-- Teclas: F1=Finder, F2=Crasher, F3=Panic | GUI: F4 (com sliders pra ajustar intensidade).
+
+getgenv().FinderOn = false
+getgenv().CrasherOn = false
+getgenv().TargetCrasherOn = false  -- Novo: Auto-crash em alvo específico
+getgenv().FinderValue = 10000000  -- 10M+
+getgenv().CrashRadius = 80
+getgenv().CrashIntensity = 150  -- Nova var: Intensidade do crash (aumente no slider pra mais lag)
+getgenv().TargetPlayerName = ""  -- Nome do player alvo pra moderação
+
+print("GROK ULTRA-FIX CARREGADO! Crasher TURBO-LAG ativado. Teclas: F1=Finder, F2=Crasher, F3=Panic | GUI: F4")
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TeleportService = game:GetService("TeleportService")
+local TweenService = game:GetService("TweenService")
+
+local Player = Players.LocalPlayer
+local PlayerGui = Player:WaitForChild("PlayerGui")
+
+-- Referências pros toggles da GUI (pra sync com teclas)
+local finderToggle, crasherToggle, targetCrasherToggle
+
+-- Função pra criar GUI moderada (adicionado slider pra CrashIntensity + seção de moderação)
+local function createMenu()
+    local ScreenGui = Instance.new("ScreenGui")
+    ScreenGui.Name = "GrokUltraFixMenu"
+    ScreenGui.Parent = PlayerGui
+    ScreenGui.ResetOnSpawn = false
+
+    local MainFrame = Instance.new("Frame")
+    MainFrame.Name = "MainFrame"
+    MainFrame.Parent = ScreenGui
+    MainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+    MainFrame.BorderSizePixel = 0
+    MainFrame.Position = UDim2.new(0.5, -150, 0.5, -150)  -- Ajustado pra caber moderação
+    MainFrame.Size = UDim2.new(0, 300, 0, 320)  -- Altura maior pra nova seção
+    MainFrame.Active = true
+    MainFrame.Draggable = true
+
+    -- Título
+    local Title = Instance.new("TextLabel")
+    Title.Name = "Title"
+    Title.Parent = MainFrame
+    Title.BackgroundTransparency = 1
+    Title.Position = UDim2.new(0, 0, 0, 0)
+    Title.Size = UDim2.new(1, 0, 0, 30)
+    Title.Font = Enum.Font.SourceSansBold
+    Title.Text = "GROK ULTRA-FIX (TURBO LAG + MODERAÇÃO)"
+    Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+    Title.TextScaled = true
+
+    -- Toggle Finder
+    local FinderLabel = Instance.new("TextLabel")
+    FinderLabel.Name = "FinderLabel"
+    FinderLabel.Parent = MainFrame
+    FinderLabel.BackgroundTransparency = 1
+    FinderLabel.Position = UDim2.new(0, 10, 0, 40)
+    FinderLabel.Size = UDim2.new(0.6, 0, 0, 20)
+    FinderLabel.Font = Enum.Font.SourceSans
+    FinderLabel.Text = "Pet Finder (10M+)"
+    FinderLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    FinderLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+    finderToggle = Instance.new("TextButton")
+    finderToggle.Name = "FinderToggle"
+    finderToggle.Parent = MainFrame
+    finderToggle.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+    finderToggle.Position = UDim2.new(0.7, 0, 0, 40)
+    finderToggle.Size = UDim2.new(0.25, 0, 0, 20)
+    finderToggle.Font = Enum.Font.SourceSansBold
+    finderToggle.Text = "OFF"
+    finderToggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+    finderToggle.TextScaled = true
+
+    finderToggle.MouseButton1Click:Connect(function()
+        getgenv().FinderOn = not getgenv().FinderOn
+        updateFinderToggle()
+        print("Finder: " .. (getgenv().FinderOn and "ON" or "OFF"))
+    end)
+
+    -- Slider para FinderValue
+    local FinderValueLabel = Instance.new("TextLabel")
+    FinderValueLabel.Name = "FinderValueLabel"
+    FinderValueLabel.Parent = MainFrame
+    FinderValueLabel.BackgroundTransparency = 1
+    FinderValueLabel.Position = UDim2.new(0, 10, 0, 65)
+    FinderValueLabel.Size = UDim2.new(1, -20, 0, 20)
+    FinderValueLabel.Font = Enum.Font.SourceSans
+    FinderValueLabel.Text = "Valor Mínimo: 10,000,000"
+    FinderValueLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    FinderValueLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+    local FinderValueBox = Instance.new("TextBox")
+    FinderValueBox.Name = "FinderValueBox"
+    FinderValueBox.Parent = MainFrame
+    FinderValueBox.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+    FinderValueBox.Position = UDim2.new(0, 10, 0, 85)
+    FinderValueBox.Size = UDim2.new(0.8, 0, 0, 20)
+    FinderValueBox.Font = Enum.Font.SourceSans
+    FinderValueBox.Text = tostring(getgenv().FinderValue)
+    FinderValueBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+    FinderValueBox.TextScaled = true
+
+    FinderValueBox.FocusLost:Connect(function(enterPressed)
+        if enterPressed then
+            local newVal = tonumber(FinderValueBox.Text)
+            if newVal and newVal > 0 then
+                getgenv().FinderValue = newVal
+                FinderValueLabel.Text = "Valor Mínimo: " .. tostring(newVal):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")  -- Formato com vírgulas
+                print("FinderValue atualizado para: " .. newVal)
+            end
+        end
+    end)
+
+    -- Toggle Crasher
+    local CrasherLabel = Instance.new("TextLabel")
+    CrasherLabel.Name = "CrasherLabel"
+    CrasherLabel.Parent = MainFrame
+    CrasherLabel.BackgroundTransparency = 1
+    CrasherLabel.Position = UDim2.new(0, 10, 0, 115)
+    CrasherLabel.Size = UDim2.new(0.6, 0, 0, 20)
+    CrasherLabel.Font = Enum.Font.SourceSans
+    CrasherLabel.Text = "Base Crasher (TURBO LAG)"
+    CrasherLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    CrasherLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+    crasherToggle = Instance.new("TextButton")
+    crasherToggle.Name = "CrasherToggle"
+    crasherToggle.Parent = MainFrame
+    crasherToggle.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+    crasherToggle.Position = UDim2.new(0.7, 0, 0, 115)
+    crasherToggle.Size = UDim2.new(0.25, 0, 0, 20)
+    crasherToggle.Font = Enum.Font.SourceSansBold
+    crasherToggle.Text = "OFF"
+    crasherToggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+    crasherToggle.TextScaled = true
+
+    crasherToggle.MouseButton1Click:Connect(function()
+        getgenv().CrasherOn = not getgenv().CrasherOn
+        updateCrasherToggle()
+        print("Crasher: " .. (getgenv().CrasherOn and "ON" or "OFF"))
+    end)
+
+    -- Slider para CrashRadius
+    local CrashRadiusLabel = Instance.new("TextLabel")
+    CrashRadiusLabel.Name = "CrashRadiusLabel"
+    CrashRadiusLabel.Parent = MainFrame
+    CrashRadiusLabel.BackgroundTransparency = 1
+    CrashRadiusLabel.Position = UDim2.new(0, 10, 0, 140)
+    CrashRadiusLabel.Size = UDim2.new(1, -20, 0, 20)
+    CrashRadiusLabel.Font = Enum.Font.SourceSans
+    CrashRadiusLabel.Text = "Raio: 80"
+    CrashRadiusLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    CrashRadiusLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+    local CrashRadiusBox = Instance.new("TextBox")
+    CrashRadiusBox.Name = "CrashRadiusBox"
+    CrashRadiusBox.Parent = MainFrame
+    CrashRadiusBox.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+    CrashRadiusBox.Position = UDim2.new(0, 10, 0, 160)
+    CrashRadiusBox.Size = UDim2.new(0.8, 0, 0, 20)
+    CrashRadiusBox.Font = Enum.Font.SourceSans
+    CrashRadiusBox.Text = tostring(getgenv().CrashRadius)
+    CrashRadiusBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+    CrashRadiusBox.TextScaled = true
+
+    CrashRadiusBox.FocusLost:Connect(function(enterPressed)
+        if enterPressed then
+            local newVal = tonumber(CrashRadiusBox.Text)
+            if newVal and newVal > 0 then
+                getgenv().CrashRadius = newVal
+                CrashRadiusLabel.Text = "Raio: " .. newVal
+                print("CrashRadius atualizado para: " .. newVal)
+            end
+        end
+    end)
+
+    -- Slider para CrashIntensity
+    local CrashIntensityLabel = Instance.new("TextLabel")
+    CrashIntensityLabel.Name = "CrashIntensityLabel"
+    CrashIntensityLabel.Parent = MainFrame
+    CrashIntensityLabel.BackgroundTransparency = 1
+    CrashIntensityLabel.Position = UDim2.new(0, 10, 0, 185)
+    CrashIntensityLabel.Size = UDim2.new(1, -20, 0, 20)
+    CrashIntensityLabel.Font = Enum.Font.SourceSans
+    CrashIntensityLabel.Text = "Intensidade Lag: 150"
+    CrashIntensityLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    CrashIntensityLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+    local CrashIntensityBox = Instance.new("TextBox")
+    CrashIntensityBox.Name = "CrashIntensityBox"
+    CrashIntensityBox.Parent = MainFrame
+    CrashIntensityBox.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+    CrashIntensityBox.Position = UDim2.new(0, 10, 0, 205)
+    CrashIntensityBox.Size = UDim2.new(0.8, 0, 0, 20)
+    CrashIntensityBox.Font = Enum.Font.SourceSans
+    CrashIntensityBox.Text = tostring(getgenv().CrashIntensity)
+    CrashIntensityBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+    CrashIntensityBox.TextScaled = true
+
+    CrashIntensityBox.FocusLost:Connect(function(enterPressed)
+        if enterPressed then
+            local newVal = tonumber(CrashIntensityBox.Text)
+            if newVal and newVal > 0 then
+                getgenv().CrashIntensity = newVal
+                CrashIntensityLabel.Text = "Intensidade Lag: " .. newVal
+                print("CrashIntensity atualizado para: " .. newVal .. " (mais alto = mais lag!)")
+            end
+        end
+    end)
+
+    -- NOVA SEÇÃO: MENU MODERADO (pra crashar alvo específico)
+    local ModLabel = Instance.new("TextLabel")
+    ModLabel.Name = "ModLabel"
+    ModLabel.Parent = MainFrame
+    ModLabel.BackgroundTransparency = 1
+    ModLabel.Position = UDim2.new(0, 10, 0, 235)
+    ModLabel.Size = UDim2.new(1, 0, 0, 20)
+    ModLabel.Font = Enum.Font.SourceSansBold
+    ModLabel.Text = "=== MENU MODERAÇÃO ==="
+    ModLabel.TextColor3 = Color3.fromRGB(0, 255, 0)
+    ModLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+    local TargetLabel = Instance.new("TextLabel")
+    TargetLabel.Name = "TargetLabel"
+    TargetLabel.Parent = MainFrame
+    TargetLabel.BackgroundTransparency = 1
+    TargetLabel.Position = UDim2.new(0, 10, 0, 255)
+    TargetLabel.Size = UDim2.new(0.6, 0, 0, 20)
+    TargetLabel.Font = Enum.Font.SourceSans
+    TargetLabel.Text = "Nome do Alvo:"
+    TargetLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    TargetLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+    local TargetBox = Instance.new("TextBox")
+    TargetBox.Name = "TargetBox"
+    TargetBox.Parent = MainFrame
+    TargetBox.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+    TargetBox.Position = UDim2.new(0.7, 0, 0, 255)
+    TargetBox.Size = UDim2.new(0.25, 0, 0, 20)
+    TargetBox.Font = Enum.Font.SourceSans
+    TargetBox.Text = ""
+    TargetBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+    TargetBox.TextScaled = true
+
+    TargetBox.FocusLost:Connect(function(enterPressed)
+        if enterPressed then
+            getgenv().TargetPlayerName = TargetBox.Text
+            print("Alvo moderado definido: " .. getgenv().TargetPlayerName)
+        end
+    end)
+
+    local CrashTargetButton = Instance.new("TextButton")
+    CrashTargetButton.Name = "CrashTargetButton"
+    CrashTargetButton.Parent = MainFrame
+    CrashTargetButton.BackgroundColor3 = Color3.fromRGB(255, 100, 0)
+    CrashTargetButton.Position = UDim2.new(0, 10, 0, 280)
+    CrashTargetButton.Size = UDim2.new(0.45, 0, 0, 20)
+    CrashTargetButton.Font = Enum.Font.SourceSansBold
+    CrashTargetButton.Text = "Crash Alvo (Único)"
+    CrashTargetButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    CrashTargetButton.TextScaled = true
+
+    CrashTargetButton.MouseButton1Click:Connect(function()
+        crashSpecificTarget()
+        print("Crash único enviado pro alvo: " .. getgenv().TargetPlayerName)
+    end)
+
+    targetCrasherToggle = Instance.new("TextButton")
+    targetCrasherToggle.Name = "TargetCrasherToggle"
+    targetCrasherToggle.Parent = MainFrame
+    targetCrasherToggle.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+    targetCrasherToggle.Position = UDim2.new(0.55, 0, 0, 280)
+    targetCrasherToggle.Size = UDim2.new(0.45, 0, 0, 20)
+    targetCrasherToggle.Font = Enum.Font.SourceSansBold
+    targetCrasherToggle.Text = "Auto-Crash Alvo: OFF"
+    targetCrasherToggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+    targetCrasherToggle.TextScaled = true
+
+    targetCrasherToggle.MouseButton1Click:Connect(function()
+        getgenv().TargetCrasherOn = not getgenv().TargetCrasherOn
+        updateTargetCrasherToggle()
+        print("Auto-Crash Alvo: " .. (getgenv().TargetCrasherOn and "ON" or "OFF"))
+    end)
+
+    -- Botão Panic
+    local PanicButton = Instance.new("TextButton")
+    PanicButton.Name = "PanicButton"
+    PanicButton.Parent = MainFrame
+    PanicButton.BackgroundColor3 = Color3.fromRGB(200, 0, 0)
+    PanicButton.Position = UDim2.new(0, 10, 1, -30)
+    PanicButton.Size = UDim2.new(1, -20, 0, 25)
+    PanicButton.Font = Enum.Font.SourceSansBold
+    PanicButton.Text = "PANIC - Desligar Tudo"
+    PanicButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    PanicButton.TextScaled = true
+
+    PanicButton.MouseButton1Click:Connect(function()
+        getgenv().FinderOn = false
+        getgenv().CrasherOn = false
+        getgenv().TargetCrasherOn = false
+        updateAllToggles()
+        print("PANIC - Tudo OFF")
+    end)
+
+    -- Funções auxiliares pra atualizar toggles
+    function updateFinderToggle()
+        finderToggle.Text = getgenv().FinderOn and "ON" or "OFF"
+        finderToggle.BackgroundColor3 = getgenv().FinderOn and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0)
+    end
+
+    function updateCrasherToggle()
+        crasherToggle.Text = getgenv().CrasherOn and "ON" or "OFF"
+        crasherToggle.BackgroundColor3 = getgenv().CrasherOn and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0)
+    end
+
+    function updateTargetCrasherToggle()
+        targetCrasherToggle.Text = "Auto-Crash Alvo: " .. (getgenv().TargetCrasherOn and "ON" or "OFF")
+        targetCrasherToggle.BackgroundColor3 = getgenv().TargetCrasherOn and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0)
+    end
+
+    function updateAllToggles()
+        updateFinderToggle()
+        updateCrasherToggle()
+        updateTargetCrasherToggle()
+    end
+
+    -- Inicializa toggles
+    updateAllToggles()
+
+    -- Toggle visibilidade da GUI com F4
+    local GuiVisible = true
+    UserInputService.InputBegan:Connect(function(key, gp)
+        if gp then return end
+        if key.KeyCode == Enum.KeyCode.F4 then
+            GuiVisible = not GuiVisible
+            MainFrame.Visible = GuiVisible
+        end
+    end)
+
+    MainFrame.Visible = true
+end
+
+-- Criar o menu
+createMenu()
+
+-- MENU TECLAS (F1/F2/F3) - Agora sync com GUI
+UserInputService.InputBegan:Connect(function(key, gp)
+    if gp then return end
+    if key.KeyCode == Enum.KeyCode.F1 then
+        getgenv().FinderOn = not getgenv().FinderOn
+        if finderToggle then updateFinderToggle() end
+        print("Finder: " .. (getgenv().FinderOn and "ON" or "OFF"))
+    elseif key.KeyCode == Enum.KeyCode.F2 then
+        getgenv().CrasherOn = not getgenv().CrasherOn
+        if crasherToggle then updateCrasherToggle() end
+        print("Crasher: " .. (getgenv().CrasherOn and "ON" or "OFF"))
+    elseif key.KeyCode == Enum.KeyCode.F3 then
+        getgenv().FinderOn = false
+        getgenv().CrasherOn = false
+        getgenv().TargetCrasherOn = false
+        if finderToggle and crasherToggle and targetCrasherToggle then updateAllToggles() end
+        print("PANIC - Tudo OFF")
+    end
+end)
+
+-- Função pra crashar alvo específico (pra moderação)
+function crashSpecificTarget()
+    local targetName = getgenv().TargetPlayerName
+    if targetName == "" then print("ERRO: Defina um nome de alvo primeiro!"); return end
+    
+    local targetPlr = Players:FindFirstChild(targetName)
+    if not targetPlr or not targetPlr.Character then print("ERRO: Alvo não encontrado ou sem char!"); return end
+    
+    local targetChar = targetPlr.Character
+    local rootPart = targetChar:FindFirstChild("HumanoidRootPart")
+    if not rootPart then return end
+    
+    local intensity = getgenv().CrashIntensity * 2  -- x2 pra "kick" forte
+    pcall(function()
+        -- Fling ultra-forte
+        local xVel = math.random(-intensity, intensity)
+        local zVel = math.random(-intensity, intensity)
+        local yVel = math.random(50, 100)  -- Mais alto pra "kickar"
+        rootPart.Velocity = Vector3.new(xVel, yVel, zVel)
+        
+        -- AngularVelocity pra spin insano
+        local angVel = rootPart:FindFirstChild("GrokAngularVel")
+        if not angVel then
+            angVel = Instance.new("AngularVelocity")
+            angVel.Name = "GrokAngularVel"
+            angVel.MaxTorque = 4000
+            angVel.AngularVelocity = Vector3.new(math.random(-100, 100), math.random(-100, 100), math.random(-100, 100))
+            angVel.Attachment0 = Instance.new("Attachment", rootPart)
+            angVel.Parent = rootPart
+        else
+            angVel.AngularVelocity = Vector3.new(math.random(-200, 200), math.random(-200, 200), math.random(-200, 200))
+        end
+        
+        -- Spam em parts
+        for _, part in pairs(targetChar:GetChildren()) do
+            if part:IsA("BasePart") and part ~= rootPart then
+                part.Velocity = Vector3.new(math.random(-intensity, intensity), yVel, math.random(-intensity, intensity))
+            end
+        end
+        
+        print("MODERAÇÃO: Crash forte em " .. targetName .. " (int: " .. intensity .. ")")
+    end)
+end
+
+-- FINDER (melhorado com mais pcall)
+task.spawn(function()
+    while true do
+        task.wait(5)
+        if getgenv().FinderOn then
+            pcall(function()
+                local brainrots = ReplicatedStorage:FindFirstChild("Brainrots")
+                if brainrots then
+                    for _, br in pairs(brainrots:GetChildren()) do
+                        if br:IsA("Model") then
+                            local valueObj = br:FindFirstChild("Value")
+                            if valueObj and valueObj:IsA("IntValue") and valueObj.Value >= getgenv().FinderValue then
+                                print("ACHADO 10M+: " .. br.Name .. " (R$" .. valueObj.Value .. ")")
+                                getgenv().FinderOn = false
+                                if finderToggle then updateFinderToggle() end
+                                return
+                            end
+                        end
+                    end
+                else
+                    print("AVISO: Brainrots não encontrado no ReplicatedStorage.")
+                end
+                print("Nada encontrado... Server Hopping!")
+                TeleportService:Teleport(game.PlaceId, Player)
+            end)
+        end
+        task.wait(1)
+    end
+end)
+
+-- CRASHER TURBO-LAG (intensificado: wait 0.2s pra estabilidade, AngularVelocity novo, foco horizontal.
+-- Se TargetCrasherOn, foca só no alvo específico)
+task.spawn(function()
+    while true do
+        task.wait(0.2)  -- Leve aumento pra evitar lag no client
+        if getgenv().CrasherOn or getgenv().TargetCrasherOn then
+            local character = Player.Character
+            if character and character:FindFirstChild("HumanoidRootPart") then
+                local myPos = character.HumanoidRootPart.Position
+                local intensity = getgenv().CrashIntensity
+                local targets = {}
+                
+                if getgenv().TargetCrasherOn and getgenv().TargetPlayerName ~= "" then
+                    -- Modo moderado: só o alvo
+                    local targetPlr = Players:FindFirstChild(getgenv().TargetPlayerName)
+          
